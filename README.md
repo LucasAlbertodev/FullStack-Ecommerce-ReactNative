@@ -1,51 +1,19 @@
-# 🛒 FullStack Ecommerce API – React Native + Node + PostgreSQL
+# FullStack Ecommerce
 
-API robusta y escalable desarrollada para una aplicación de comercio electrónico, construida con las mejores prácticas de desarrollo moderno. Diseñada para integrarse perfectamente con un frontend móvil en React Native.
+Tienda completa compuesta por tres proyectos:
 
----
+| Carpeta | Descripción |
+|---|---|
+| [`api`](api) | API REST con Express, Drizzle, PostgreSQL y Stripe |
+| [`ecom-dashboard`](ecom-dashboard) | Panel de administración con Next.js |
+| [`ecommerce-mobile`](ecommerce-mobile) | Tienda móvil con Expo y React Native |
 
-## 🚀 Características Principales
+## Puesta en marcha
 
-- ✅ **Autenticación segura** con JWT y middleware personalizado
-- 🔐 **Registro e inicio de sesión** de usuarios con encriptación de contraseñas (`bcryptjs`)
-- 📦 **Gestión de productos**, usuarios y pedidos
-- 🧠 **ORM Drizzle**: consultas SQL type-safe y altamente optimizadas
-- 🐘 **PostgreSQL + Docker** para base de datos persistente y entornos consistentes
-- 📱 **Frontend conectado**: diseñado para consumir desde apps React Native
-- 🌐 API RESTful organizada por controladores y rutas limpias
-- 🧪 Pruebas y estructura lista para escalar
+Requiere Node.js y una base de datos PostgreSQL. Ejecuta `npm install` en cada carpeta.
 
----
+1. **API:** copia `api/.env.example` a `api/.env` y completa los valores. Con una base de datos vacía, ejecuta `npm run db:migrate` y luego `npm run dev`.
+2. **Panel:** copia `ecom-dashboard/.env.example` a `ecom-dashboard/.env` y ejecuta `npm run dev`.
+3. **App móvil:** copia `ecommerce-mobile/.env.template` a `ecommerce-mobile/.env`, usa la IP de tu equipo y el puerto de la API (`3001`), y ejecuta `npm start`.
 
-## 🛠️ Tecnologías Utilizadas
-
-| Tecnología     | Rol |
-|----------------|-----|
-| **Node.js** + **Express** | Backend / Servidor |
-| **TypeScript** | Tipado estático y robusto |
-| **JWT**        | Autenticación segura |
-| **Drizzle ORM** | Interacción con PostgreSQL |
-| **PostgreSQL** | Base de datos |
-| **Docker**     | Contenedores y entorno aislado |
-| **React Native** | Frontend móvil (proyecto asociado) |
-
-
-## 🧪 Instalación y Uso Local
-
-1. **Clona el repositorio**
-```bash
-git clone https://github.com/LucasAlbertodev/FullStack-Ecommerce-ReactNative.git
-cd FullStack-Ecommerce-ReactNative
-
-Configura las variables de entorno
-Crea un archivo .env con:
-DATABASE_URL=postgresql://user:password@localhost:5432/ecommerce
-JWT_SECRET=tu_secreto
-PORT=3000
-
-Levanta PostgreSQL con Docker
-docker-compose up -d
-
-instala dependencias y corre el servidor
-npm install
-npm run dev
+Si las tablas ya existen porque se crearon con `drizzle-kit push`, no ejecutes `db:migrate` sobre esa base de datos.
