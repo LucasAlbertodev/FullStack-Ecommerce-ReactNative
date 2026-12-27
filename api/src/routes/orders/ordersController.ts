@@ -7,6 +7,7 @@ import { CreateOrderDTO } from '../../types/order/interface/order.interface';
 import { TypedRequest } from '../../types/express/typedRequest';
 import { productsTable } from '../../db/productsSchema';
 import { isStaff } from '../../middlewares/authMiddleware';
+import { parseId } from '../../utils/parseId';
 
 type OrderItemInsert = InferInsertModel<typeof orderItemsTable>;
 
@@ -31,11 +32,6 @@ export async function createOrder(
       return res.status(400).json({ message: 'Invalid order data' });
     }
 
-    const [newOrder] = await db
-      .insert(ordersTable)
-      .values({ userId: req.userId })
-      .returning();
-
     const productIds: number[] = items.map((item: ItemsInputProps) => item.productId);
 
     const products = await db
@@ -46,7 +42,7 @@ export async function createOrder(
     const priceFromDb = products.map((product) => product.price);
     console.log('price from db', priceFromDb);
 
-    const orderItems: OrderItemInsert[] = items.map((item: any) => {
+    const orderItems: Omit<OrderItemInsert, 'orderId'>[] = items.map((item: any) => {
       const product = products.find((p) => p.id === item.productId);
       if (!product) throw new Error(`Product ${item.productId} not found`);
 
@@ -54,18 +50,25 @@ export async function createOrder(
         productId: item.productId,
         quantity: item.quantity,
         price: product.price,
-        orderId: newOrder.id,
       };
     });
 
-    const newOrderItems = await db
-      .insert(orderItemsTable)
-      .values(orderItems)
-      .returning();
+    const userId = req.userId;
+    const order = await db.transaction(async (tx) => {
+      const [newOrder] = await tx
+        .insert(ordersTable)
+        .values({ userId })
+        .returning();
 
-    console.log(newOrderItems);
+      const newOrderItems = await tx
+        .insert(orderItemsTable)
+        .values(orderItems.map((item) => ({ ...item, orderId: newOrder.id })))
+        .returning();
 
-    res.status(201).json({ ...newOrder, items: newOrderItems });
+      return { ...newOrder, items: newOrderItems };
+    });
+
+    res.status(201).json(order);
   } catch (error) {
     console.log(error);
     res.status(400).json({ error: 'Invalid order data' });
@@ -90,7 +93,12 @@ export async function listOrder(req: Request, res: Response) {
 
 export async function getOrder(req: Request, res: Response) {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseId(req.params.id);
+
+    if (id === null) {
+      res.status(404).json('Order not found');
+      return;
+    }
     // TODO: required to setup the relationship
     // const result = await db.query.ordersTable.findFirst({
     //   where: eq(ordersTable.id, id),

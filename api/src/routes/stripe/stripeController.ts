@@ -1,21 +1,37 @@
 import { Request, Response } from 'express';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { Stripe } from 'stripe';
 import { db } from '../../db';
 import { orderItemsTable, ordersTable } from '../../db/ordersSchema';
 import { isStaff } from '../../middlewares/authMiddleware';
+import { parseId } from '../../utils/parseId';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET!
+
+const PAYABLE_STATUSES = ['New', 'payment_failed'];
+
+// Stripe may deliver events late, twice or out of order, so an event may only
+// change an order that is still awaiting payment.
+const setPaymentStatus = (paymentIntentId: string, status: string) =>
+  db
+    .update(ordersTable)
+    .set({ status })
+    .where(
+      and(
+        eq(ordersTable.stripePaymentIntentId, paymentIntentId),
+        inArray(ordersTable.status, PAYABLE_STATUSES)
+      )
+    );
 
 export const getKeys = async (req: Request, res: Response) => {
   res.json({ publishableKey: process.env.STRIPE_PUBLISHABLE_KEY });
 };
 
 export const createPaymentIntent = async (req: Request, res: Response) => {
-  const orderId = Number(req.body?.orderId);
+  const orderId = parseId(req.body?.orderId);
 
-  if (!Number.isInteger(orderId)) {
+  if (orderId === null) {
     res.status(400).json({ message: 'Invalid order id' });
     return;
   }
@@ -30,7 +46,7 @@ export const createPaymentIntent = async (req: Request, res: Response) => {
     return;
   }
 
-  if (order.status !== 'New' && order.status !== 'payment_failed') {
+  if (!PAYABLE_STATUSES.includes(order.status)) {
     res.status(409).json({ message: 'Order is not awaiting payment' });
     return;
   }
@@ -51,29 +67,48 @@ export const createPaymentIntent = async (req: Request, res: Response) => {
     res.status(400).json({message:'Order total is 0'});
     return;
   }
-  // TODO: Add info about the user
-  const customer = await stripe.customers.create();
+
+  // Reuse the order's open intent: a second one could charge the customer twice.
+  let paymentIntent = order.stripePaymentIntentId
+    ? await stripe.paymentIntents.retrieve(order.stripePaymentIntentId)
+    : null;
+
+  if (paymentIntent?.status === 'succeeded' || paymentIntent?.status === 'processing') {
+    res.status(409).json({ message: 'Order is not awaiting payment' });
+    return;
+  }
+
+  if (!paymentIntent || paymentIntent.status === 'canceled') {
+    // Concurrent requests share these keys, so Stripe returns the same objects.
+    const attempt = `order-${orderId}-${order.stripePaymentIntentId ?? 'first'}`;
+
+    // TODO: Add info about the user
+    const newCustomer = await stripe.customers.create(
+      {},
+      { idempotencyKey: `${attempt}-customer` }
+    );
+
+    paymentIntent = await stripe.paymentIntents.create(
+      { amount, currency: 'usd', customer: newCustomer.id },
+      { idempotencyKey: `${attempt}-intent` }
+    );
+
+    await db
+      .update(ordersTable)
+      .set({ stripePaymentIntentId: paymentIntent.id })
+      .where(eq(ordersTable.id, orderId));
+  }
+
+  const customerId = paymentIntent.customer as string;
 
   const ephemeralKey = await stripe.ephemeralKeys.create(
-    { customer: customer.id },
+    { customer: customerId },
     { apiVersion: '2025-09-30.clover' }
   );
 
-  //TODO: calculate amoutn dynamicable
-  const paymentIntent = await stripe.paymentIntents.create({
-    amount: amount,
-    currency: 'usd',
-    customer: customer.id,
-  });
-
-  await db
-    .update(ordersTable)
-    .set({ stripePaymentIntentId: paymentIntent.id })
-    .where(eq(ordersTable.id, orderId));
-
   res.json({
     paymentIntent: paymentIntent.client_secret,
-    ephemeralKey: ephemeralKey.secret, customer: customer.id,
+    ephemeralKey: ephemeralKey.secret, customer: customerId,
     publishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
   });
 };
@@ -98,17 +133,11 @@ export const webHook = async (req:Request, res:Response) => {
   switch (event.type) {
     case 'payment_intent.succeeded':
       const paymentIntent = event.data.object;
-      await db
-        .update(ordersTable)
-        .set({ status: 'Payed' })
-        .where(eq(ordersTable.stripePaymentIntentId, paymentIntent.id));
+      await setPaymentStatus(paymentIntent.id, 'Payed');
       break;
     case 'payment_intent.payment_failed':
       const paymentIntentFailed = event.data.object;
-      await db
-        .update(ordersTable)
-        .set({ status: 'payment_failed' })
-        .where(eq(ordersTable.stripePaymentIntentId, paymentIntentFailed.id));
+      await setPaymentStatus(paymentIntentFailed.id, 'payment_failed');
       break;
     case 'payment_method.attached':
       const paymentMethod = event.data.object;
