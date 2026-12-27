@@ -3,12 +3,11 @@ import { eq } from 'drizzle-orm';
 import _ from 'lodash';
 
 import { db } from '../../db/index';
-import {  productsTable } from '../../db/productsSchema';
+import { productsTable } from '../../db/productsSchema';
 
 export async function listProducts(req: Request, res: Response) {
   try {
     const products = await db.select().from(productsTable);
-
     res.json(products);
   } catch (error) {
     res.status(500).send(error);
@@ -37,11 +36,9 @@ export async function getProducByid(req: Request, res: Response) {
 
 export async function createProduct(req: Request, res: Response) {
   try {
-    //console.log(req.body);
-    
     const [product] = await db
       .insert(productsTable)
-      .values(req.cleanBody)
+      .values(req.body)
       .returning();
 
     console.log('new product created');
@@ -55,7 +52,7 @@ export async function createProduct(req: Request, res: Response) {
 export async function updateProduct(req: Request, res: Response) {
   try {
     const id = Number(req.params.id);
-    const updateFields = req.cleanBody;
+    const updateFields = req.body;
 
     const [updatedProduct] = await db
       .update(productsTable)

@@ -1,7 +1,5 @@
 import { integer, pgTable, text, varchar } from 'drizzle-orm/pg-core';
 import { createInsertSchema } from 'drizzle-zod';
-import tr from 'zod/v4/locales/tr.cjs';
-
 
 export const usersTable = pgTable('users', {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),

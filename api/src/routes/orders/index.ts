@@ -8,13 +8,13 @@ import {
   listOrder,
   updateOrder,
 } from '../orders/ordersController';
-import { insertOrderItemSchema, updateOrderSchema } from '../../db/ordersSchema';
+import {insertOrderWithItemsSchema, updateOrderSchema } from '../../db/ordersSchema';
 
 const router = Router();
 
+router.post('/', verifyToken, validateData(insertOrderWithItemsSchema), createOrder);
 router.get('/', verifyToken, listOrder);
 router.get('/:id', verifyToken, getOrder);
 router.put('/:id', verifyToken,validateData(updateOrderSchema), updateOrder);
-router.post('/', verifyToken, validateData(insertOrderItemSchema), createOrder);
 
 export default router;

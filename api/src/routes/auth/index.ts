@@ -1,32 +1,40 @@
-import { Router } from 'express';
+import { Router, Request, Response} from 'express';
 import { createUserSchema, loginSchema, usersTable } from '../../db/userSchema';
 import { validateData } from '../../middlewares/validationMiddlewares';
+import { db } from '../../db/index.js';
 
 import bcrypt from 'bcryptjs';
-import { db } from '../../db/index.js';
 import { eq } from 'drizzle-orm';
 import jwt from 'jsonwebtoken';
+import { UserPayload, AuthResponse } from '../../types/auth/interface/auth.interface';
 
 const router = Router();
 
-const generateUserToken = (user: any) => {
-  return jwt.sign({ userId: user.id, role: user.role }, 'your-secret', {
+const generateUserToken = (user: UserPayload) => {
+  if(!process.env.JWT_SECRET) throw new Error('Failed to generate token');
+  return jwt.sign({ userId: user.id, role: user.role }, process.env.JWT_SECRET, {
     expiresIn: '30d',
   });
 };
 
-router.post('/register', validateData(createUserSchema), async (req, res) => {
+router.post('/register', validateData(createUserSchema), async (req:Request, res:Response) => {
   try {
-
-    const data = req.cleanBody;
-    console.log(req.cleanBody);
+    const data = req.body;
+    console.log(req.body);
     data.password = await bcrypt.hash(data.password, 10);
+    data.role = data.role === 'admin' ? 'admin' : 'user';
 
     const [user] = await db.insert(usersTable).values(data).returning();
 
     // @ts-ignore
     delete user.password;
-    const token = generateUserToken(user);
+    const token = generateUserToken({
+      id: user.id,
+      email: user.email,
+      role: user.role as 'user' | 'admin',
+      name: user.name!
+    });
+    //console.log(token)
 
     res.status(201).json({ user, token });
   } catch (e) {
@@ -35,9 +43,10 @@ router.post('/register', validateData(createUserSchema), async (req, res) => {
   }
 });
 
-router.post('/login', validateData(loginSchema), async (req, res) => {
+router.post('/login', validateData(loginSchema), async (req:Request, res:Response) => {
   try {
-    const { email, password } = req.cleanBody;
+    
+    const { email, password } = req.body;
 
     const [user] = await db
       .select()
@@ -45,19 +54,23 @@ router.post('/login', validateData(loginSchema), async (req, res) => {
       .where(eq(usersTable.email, email));
 
     if (!user) {
-      res.status(401).json({ error: 'Authentication failed' });
-      return;
+      return res.status(401).json({ error: 'Authentication failed' });
     }
 
-    const matched = await bcrypt.compare(password, user.password);
+    const matched:boolean = await bcrypt.compare(password, user.password);
 
     if (!matched) {
-      res.status(401).json({ error: 'Authentication failed' });
-      return;
+     return res.status(401).json({ error: 'Authentication failed' });
     }
 
     // create a jwt token
-    const token = generateUserToken(user);
+    const token = generateUserToken({
+      id: user.id,
+      email: user.email,
+      password: user.password,
+      role: user.role,
+      name: user.name!
+    });
     // @ts-ignore
     delete user.password;
 
