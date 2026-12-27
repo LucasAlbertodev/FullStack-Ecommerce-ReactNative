@@ -6,7 +6,7 @@ import { orderItemsTable, ordersTable } from '../../db/ordersSchema';
 import { CreateOrderDTO } from '../../types/order/interface/order.interface';
 import { TypedRequest } from '../../types/express/typedRequest';
 import { productsTable } from '../../db/productsSchema';
-import { UserPayload } from '../../types/auth/interface/auth.interface';
+import { isStaff } from '../../middlewares/authMiddleware';
 
 type OrderItemInsert = InferInsertModel<typeof orderItemsTable>;
 
@@ -72,19 +72,16 @@ export async function createOrder(
   }
 }
 
-/* TODo: if req.role is admin, return all orders
- if req.role is seller, return orders by sellerId
- else, return only orders filtered by req.userId */
+// Staff see every order; customers see only their own.
+// TODO: if req.role is seller, return orders by sellerId
 export async function listOrder(req: Request, res: Response) {
   try {
-    const user = req as unknown as UserPayload
-    if(user.role === 'admin' || user.role === 'seller'){
-      const orders = await db.select().from(ordersTable);
-      return res.status(200).json(orders);  
-    }else {
-      throw new Error('Invalid role')
-    }
-   
+    const orders = await db
+      .select()
+      .from(ordersTable)
+      .where(isStaff(req.role) ? undefined : eq(ordersTable.userId, req.userId!));
+
+    res.status(200).json(orders);
   } catch (error) {
     console.log(error);
     res.status(500).send(error);
@@ -108,7 +105,10 @@ export async function getOrder(req: Request, res: Response) {
       .where(eq(ordersTable.id, id))
       .leftJoin(orderItemsTable, eq(ordersTable.id, orderItemsTable.orderId));
 
-    if (orderWithItems.length === 0) {
+    const canView =
+      isStaff(req.role) || orderWithItems[0]?.orders.userId === req.userId;
+
+    if (orderWithItems.length === 0 || !canView) {
       res.status(404).json('Order not found');
       return;
     }

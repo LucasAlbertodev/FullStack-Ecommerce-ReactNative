@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { validateData } from '../../middlewares/validationMiddlewares';
-import { verifyToken } from '../../middlewares/authMiddleware';
+import { verifySeller, verifyToken } from '../../middlewares/authMiddleware';
 
 import {
   createOrder,
@@ -15,6 +15,6 @@ const router = Router();
 router.post('/', verifyToken, validateData(insertOrderWithItemsSchema), createOrder);
 router.get('/', verifyToken, listOrder);
 router.get('/:id', verifyToken, getOrder);
-router.put('/:id', verifyToken,validateData(updateOrderSchema), updateOrder);
+router.put('/:id', verifyToken, verifySeller, validateData(updateOrderSchema), updateOrder);
 
 export default router;

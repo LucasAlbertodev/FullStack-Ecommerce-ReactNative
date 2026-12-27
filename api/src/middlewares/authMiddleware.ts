@@ -29,11 +29,6 @@ export function verifyToken(req: Request, res: Response, next: NextFunction) {
       return;
     }
 
-    if(decoded.role === 'user'){
-      res.status(403).json({error: 'Access no authorized'});
-      return;
-    }
-    
     req.userId = decoded?.userId;
     req.role = decoded?.role;
     next();
@@ -44,10 +39,12 @@ export function verifyToken(req: Request, res: Response, next: NextFunction) {
 }
 
 
-export function verifySeller(req: Request, res: Response, next: NextFunction) {
-  const role = req.role;
+export function isStaff(role?: string) {
+  return role === 'admin' || role === 'seller';
+}
 
-  if (role === 'user') {
+export function verifySeller(req: Request, res: Response, next: NextFunction) {
+  if (!isStaff(req.role)) {
     res.status(403).json({ error: 'Access denied' });
     return;
   }

@@ -48,7 +48,9 @@ export const insertOrderSchema = createInsertSchema(ordersTable).omit({
   createdAt: true,
 });
 
-export const insertOrderItemSchema = createInsertSchema(orderItemsTable).omit({
+export const insertOrderItemSchema = createInsertSchema(orderItemsTable, {
+  quantity: (schema) => schema.positive(),
+}).omit({
   orderId: true,
 });
 

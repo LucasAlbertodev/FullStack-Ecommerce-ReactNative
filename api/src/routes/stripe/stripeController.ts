@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { Stripe } from 'stripe';
 import { db } from '../../db';
 import { orderItemsTable, ordersTable } from '../../db/ordersSchema';
+import { isStaff } from '../../middlewares/authMiddleware';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET!
@@ -12,7 +13,27 @@ export const getKeys = async (req: Request, res: Response) => {
 };
 
 export const createPaymentIntent = async (req: Request, res: Response) => {
-  const { orderId } = req.body;
+  const orderId = Number(req.body?.orderId);
+
+  if (!Number.isInteger(orderId)) {
+    res.status(400).json({ message: 'Invalid order id' });
+    return;
+  }
+
+  const [order] = await db
+    .select()
+    .from(ordersTable)
+    .where(eq(ordersTable.id, orderId));
+
+  if (!order || (!isStaff(req.role) && order.userId !== req.userId)) {
+    res.status(404).json({ message: 'Order not found' });
+    return;
+  }
+
+  if (order.status !== 'New' && order.status !== 'payment_failed') {
+    res.status(409).json({ message: 'Order is not awaiting payment' });
+    return;
+  }
 
   const orderItems = await db
     .select()
@@ -79,7 +100,7 @@ export const webHook = async (req:Request, res:Response) => {
       const paymentIntent = event.data.object;
       await db
         .update(ordersTable)
-        .set({ status: 'payed' })
+        .set({ status: 'Payed' })
         .where(eq(ordersTable.stripePaymentIntentId, paymentIntent.id));
       break;
     case 'payment_intent.payment_failed':
