@@ -1,0 +1,1 @@
+-- Baseline: introspection of an empty database, no schema changes.
